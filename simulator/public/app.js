@@ -4,6 +4,8 @@
 // selezioni toccando le carte evidenziate, animazioni mosse bot/giocatore.
 import * as ocg from '../vendor/ocgcore-wasm/index.js';
 import { createEdisonDuel, validateDeck } from '../src/edison-engine.js';
+import { botSideboard } from '../src/bot.js';
+import { decideChainPrompt } from '../src/chain-mode.js';
 
 const $ = (id) => document.getElementById(id);
 const LOC = { DECK: 1, HAND: 2, MZONE: 4, SZONE: 8, GRAVE: 16, REMOVED: 32, EXTRA: 64 };
@@ -69,6 +71,9 @@ let match = { bo3: false, wins: [0, 0], game: 1 }; // wins indicizzate [human, b
 let selection = new Set(), busy = false, paused = false, skipFx = false;
 let speed = 1; const SPEEDS = [0.6, 1, 1.8]; let speedIdx = 1;
 let dispLp = [8000, 8000], lastRects = new Map(), gameOverShown = false;
+let chainMode = localStorage.getItem('edison-chain-mode') || 'auto';
+if (!['on', 'auto', 'off'].includes(chainMode)) chainMode = 'auto';
+const chainSeen = new Set();
 const fxMs = (ms) => Math.max(30, ms / speed);
 
 function state() { return duel.state(human); }
@@ -93,7 +98,11 @@ function fieldCardEl(c, controller, location, sequence) {
   if (!c) return null;
   const d = document.createElement('div');
   const facedown = (c.position & 10) !== 0;
-  d.className = 'card' + ((c.position & 12) ? ' defense' : '') + (facedown ? ' facedown' : '');
+  // Orientamento Yu-Gi-Oh!: ruota solo un MOSTRO in difesa (scoperta o coperta).
+  // Magie/Trappole posizionate restano verticali anche se il core le marca
+  // FACEDOWN_DEFENSE (8); idem pile cimitero/extra.
+  const isDefenseMonster = location === LOC.MZONE && (c.position & 12) !== 0;
+  d.className = 'card' + (isDefenseMonster ? ' defense' : '') + (facedown ? ' facedown' : '');
   d.dataset.key = `p${controller}-l${location}-s${sequence}`;
   d.dataset.controller = controller; d.dataset.location = location; d.dataset.sequence = sequence;
   if (c.code) d.dataset.code = c.code;
@@ -133,7 +142,10 @@ function render() {
   opp.hand.forEach((_, i) => {
     const b = document.createElement('div'); b.className = 'back';
     const mid = (opp.hand.length - 1) / 2;
-    b.style.transform = `rotate(${(i - mid) * 5}deg) translateY(${Math.abs(i - mid) * 3}px)`;
+    const spacing = Math.min(30, 190 / Math.max(1, opp.hand.length));
+    b.style.left = `calc(50% + ${(i - mid) * spacing}px)`;
+    b.style.transform = `translateX(-50%) rotate(${(i - mid) * 5}deg) translateY(${Math.abs(i - mid) * 3}px)`;
+    b.style.zIndex = 10 + i;
     oh.appendChild(b);
   });
 
@@ -172,6 +184,9 @@ function renderHand(st) {
   const me = st.players[human];
   const hand = $('myHand'); hand.innerHTML = '';
   const n = me.hand.length, mid = (n - 1) / 2;
+  const handW = hand.clientWidth || Math.min(innerWidth * 0.76, 760);
+  const cardW = Math.max(54, Math.min(innerHeight * 0.118, handW / Math.max(1, Math.min(n, 6)) * 1.25));
+  const spacing = n <= 1 ? 0 : Math.min(cardW * 0.66, (handW - cardW) / (n - 1));
   me.hand.forEach((c, i) => {
     const d = document.createElement('div');
     d.className = 'hand-card';
@@ -179,7 +194,9 @@ function renderHand(st) {
     d.dataset.controller = human; d.dataset.location = LOC.HAND; d.dataset.sequence = i;
     if (c.code) d.dataset.code = c.code;
     d.innerHTML = cardInner(c.code);
-    d.style.transform = `rotate(${(i - mid) * 4.5}deg) translateY(${Math.abs(i - mid) * 4}px)`;
+    d.style.width = cardW + 'px';
+    d.style.left = `calc(50% + ${(i - mid) * spacing}px)`;
+    d.style.transform = `translateX(-50%) rotate(${(i - mid) * 4.5}deg) translateY(${Math.abs(i - mid) * 4}px)`;
     d.style.zIndex = 10 + i;
     attachHandPointer(d, i, c.code);
     hand.appendChild(d);
@@ -720,16 +737,31 @@ async function doRespond(choice) {
   maybeHumanModal();
   checkGameOver();
 }
+function humanAutoPass() {
+  // Ritorna l'azione di pass automatico secondo modalità catena, o null.
+  const p = duel?.pending;
+  if (!p || p.player !== human || duel.ended) return null;
+  if (p.kind === 'select_chain') {
+    const d = decideChainPrompt({ mode: chainMode, pending: p, state: state(), human, seen: chainSeen });
+    if (d.action === 'ask') { chainSeen.add(d.key); return null; }
+    const pass = p.actions.find((a) => a.kind === 'pass');
+    return pass ? { actionId: pass.id } : null;
+  }
+  if (chainMode === 'off' && (p.kind === 'select_effectyn' || p.kind === 'select_yesno')) {
+    const no = p.actions.find((a) => a.kind === 'no');
+    return no ? { actionId: no.id } : null; // OFF: nessuna attivazione opzionale
+  }
+  return null;
+}
 async function runBot() {
   while (duel && !duel.ended && duel.pending) {
     const p = duel.pending;
-    const onlyPass = p.player === human && p.kind === 'select_chain' &&
-      p.actions.length === 1 && p.actions[0].kind === 'pass';
-    if (p.player === human && !onlyPass) break;
+    const autoPass = humanAutoPass();
+    if (p.player === human && !autoPass) break;
     while (paused) await sleep(160);
-    await waitFx(onlyPass ? 60 : 520);
+    await waitFx(autoPass ? 40 : 520);
     captureRects();
-    if (onlyPass) duel.respond({ actionId: p.actions[0].id });
+    if (autoPass) duel.respond(autoPass);
     else duel.botStep();
     render();
     await playEvents(duel.drainEvents());
@@ -881,6 +913,7 @@ async function startGame(first) {
   human = first === 'me' ? 0 : 1;
   bot = 1 - human;
   dispLp = [8000, 8000]; selection = new Set(); gameOverShown = false; paused = false;
+  chainSeen.clear(); updateChainModeUi();
   $('btnPause').textContent = '⏸';
   const deckA = human === 0 ? myDeckDef : botDeckDef;
   const deckB = human === 0 ? botDeckDef : myDeckDef;
@@ -950,7 +983,7 @@ function openSideboard(iWonLast) {
     $('sbSide').querySelectorAll('button').forEach((b) => b.onclick = () => { selSide = +b.dataset.i; swap(); });
     $('sbDone').onclick = async () => {
       myDeckDef = { ...myDeckDef, main, side };
-      botSideboard();
+      applyBotSideboard();
       match.game++;
       closeModal();
       // chi ha perso sceglie chi inizia: se hai perso tu scegli, altrimenti il bot inizia
@@ -967,19 +1000,32 @@ function openSideboard(iWonLast) {
   };
   draw();
 }
-function botSideboard() {
-  // sideboard bot basilare: porta dentro fino a 3 carte side generiche
-  if (!botDeckDef.side?.length) return;
-  const main = [...botDeckDef.main], side = [...botDeckDef.side];
-  const swaps = Math.min(3, side.length);
-  for (let i = 0; i < swaps; i++) {
-    const outIdx = main.length - 1 - i;
-    [main[outIdx], side[i]] = [side[i], main[outIdx]];
-  }
-  botDeckDef = { ...botDeckDef, main, side };
+function applyBotSideboard() {
+  botDeckDef = botSideboard(botDeckDef, myDeckDef?.name || '', cards);
 }
 
 /* ---------------- controlli ---------------- */
+function updateChainModeUi() {
+  document.querySelectorAll('#chainMode button').forEach((b) =>
+    b.classList.toggle('on', b.dataset.mode === chainMode));
+}
+document.querySelectorAll('#chainMode button').forEach((b) => {
+  b.onclick = async () => {
+    chainMode = b.dataset.mode;
+    localStorage.setItem('edison-chain-mode', chainMode);
+    updateChainModeUi();
+    flashPrompt('Catena: ' + chainMode.toUpperCase() +
+      (chainMode === 'on' ? ' — finestra a ogni azione' :
+       chainMode === 'auto' ? ' — solo finestre importanti' : ' — nessuna finestra'));
+    // Se un prompt catena è già aperto e la nuova modalità lo filtra, passa subito.
+    if (duel && !busy && humanAutoPass()) {
+      busy = true;
+      try { await runBot(); } catch (e) { console.error(e); }
+      busy = false; render(); maybeHumanModal(); checkGameOver();
+    }
+  };
+});
+updateChainModeUi();
 $('btnSpeed').onclick = () => {
   speedIdx = (speedIdx + 1) % SPEEDS.length;
   speed = SPEEDS[speedIdx];

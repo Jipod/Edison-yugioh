@@ -1,8 +1,8 @@
 // Offline simulatore Edison: precache UI, motore WASM, dati carte/script (chunk), immagini preset.
-const CACHE = 'edison-sim-v2';
+const CACHE = 'edison-sim-v3';
 const ASSETS = [
   './', 'index.html', 'app.js', 'style.css', 'credits.html',
-  '../src/edison-engine.js', '../src/bot.js',
+  '../src/edison-engine.js', '../src/bot.js', '../src/chain-mode.js',
   '../data/cards.json', '../data/scripts-1.json', '../data/scripts-2.json', '../data/scripts-3.json',
   '../data/decks.json', '../data/banlist-2010-03.json', '../data/manifest.json',
   '../vendor/ocgcore-wasm/index.js',

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var L = window.EdisonLogic;
-  var CACHE_NAME = 'edison-deck-v3';
+  var CACHE_NAME = 'edison-deck-v4';
   var LS_DECKS = 'edison-decks-v1';
   var LS_ACTIVE = 'edison-active-deck-v1';
   var PAGE = 60;
@@ -125,12 +125,15 @@
       ? (card.level != null ? 'Liv. ' + card.level + ' · ' : '') +
         (card.atk != null ? 'ATK ' + card.atk : '') + (card.def != null ? ' / DEF ' + card.def : '')
       : esc(card.race || card.type);
+    var embedded = window.EDISON_IMAGES && window.EDISON_IMAGES[String(card.id)];
     return '<div class="' + cls + '" data-open-card="' + card.id + '" role="button" aria-label="Dettaglio ' + esc(card.name) + '">' +
       badge +
-      '<img alt="" loading="lazy" data-card-img="' + card.id + '" src="' + esc((window.EDISON_IMAGES && window.EDISON_IMAGES[card.id]) || (state.imageBases[0] + card.id + '.webp')) + '">' +
-      '<div class="art-fallback" hidden><strong>' + esc(card.name) + '</strong>' +
-      esc(card.type) + (card.attribute ? ' · ' + esc(card.attribute) : '') + '<br>' + esc(stats) +
-      '<br><span class="muted">immagine non disponibile offline</span></div></div>';
+      (embedded
+        ? '<img alt="' + esc(card.name) + '" loading="lazy" data-card-img="' + card.id + '" src="' + embedded + '">'
+        : '<div class="art-fallback"><strong>' + esc(card.name) + '</strong>' +
+          esc(card.type) + (card.attribute ? ' · ' + esc(card.attribute) : '') + '<br>' + esc(stats) +
+          '<br><span class="muted">immagine non incorporata (solo preset)</span></div>') +
+      '</div>';
   }
   function wireImages(root) {
     root.querySelectorAll('img[data-card-img]').forEach(function (img) {
@@ -146,6 +149,25 @@
         }
       });
     });
+  }
+  function thumbHtml(id) {
+    var embedded = window.EDISON_IMAGES && window.EDISON_IMAGES[String(id)];
+    var card = state.byId[id];
+    return embedded
+      ? '<img class="zone-thumb" alt="" loading="lazy" src="' + embedded + '">'
+      : '<span class="zone-thumb zone-thumb-text" aria-hidden="true">' + esc(card ? card.name.slice(0, 2).toUpperCase() : '?') + '</span>';
+  }
+  function presetCoverHtml(p) {
+    var seen = {}, ids = [];
+    p.main.concat(p.extra).forEach(function (id) {
+      if (!seen[id] && window.EDISON_IMAGES && window.EDISON_IMAGES[String(id)]) {
+        seen[id] = 1; if (ids.length < 5) ids.push(id);
+      }
+    });
+    if (!ids.length) return '';
+    return '<div class="preset-cover" aria-hidden="true">' + ids.map(function (id, i) {
+      return '<img alt="" loading="lazy" style="--i:' + i + '" src="' + window.EDISON_IMAGES[String(id)] + '">';
+    }).join('') + '</div>';
   }
   function cardSub(card) {
     var bits = [card.type];
@@ -182,7 +204,15 @@
   }
   function renderCatalog(resetPage) {
     if (resetPage) state.catalogShown = PAGE;
-    var filtered = L.sortCards(L.filterCards(state.cards, currentFilters(), state.banMap), $('fSort').value);
+    var filtered = L.sortCards(L.filterCards(state.cards, currentFilters(), state.banMap),
+      $('fSort').value === 'images' ? 'name' : $('fSort').value);
+    if ($('fSort').value === 'images') {
+      filtered.sort(function (a, b) {
+        var ai = window.EDISON_IMAGES && window.EDISON_IMAGES[String(a.id)] ? 0 : 1;
+        var bi = window.EDISON_IMAGES && window.EDISON_IMAGES[String(b.id)] ? 0 : 1;
+        return ai - bi || a.name.localeCompare(b.name);
+      });
+    }
     state.catalogFiltered = filtered;
     $('catalogCount').textContent = filtered.length.toLocaleString('it-IT') + ' carte' +
       (filtered.length > state.catalogShown ? ' (mostrate ' + state.catalogShown + ')' : '');
@@ -250,7 +280,7 @@
     return groups.map(function (g) {
       var name = g.card ? g.card.name : 'Carta ' + g.id + ' (fuori catalogo)';
       var status = L.banStatusOf(g.id, state.banMap);
-      return '<li><span class="copies">' + g.count + '×</span>' +
+      return '<li>' + thumbHtml(g.id) + '<span class="copies">' + g.count + '×</span>' +
         '<span class="nm" data-open-card="' + g.id + '">' + esc(name) +
         (status ? ' <span class="muted">(' + esc(status) + ')</span>' : '') + '</span>' +
         '<button class="mini" data-remove="' + zone + '" data-id="' + g.id + '" aria-label="Togli una copia">−</button>' +
@@ -347,7 +377,10 @@
   function renderHand() {
     $('handCards').innerHTML = state.hand.map(function (id) {
       var c = state.byId[id];
-      return '<span class="hand-card" data-open-card="' + id + '">' + esc(c ? c.name : 'Carta ' + id) + '</span>';
+      var embedded = window.EDISON_IMAGES && window.EDISON_IMAGES[String(id)];
+      return '<span class="hand-card" data-open-card="' + id + '">' +
+        (embedded ? '<img alt="" src="' + embedded + '">' : '') +
+        '<span>' + esc(c ? c.name : 'Carta ' + id) + '</span></span>';
     }).join('') || '<span class="muted">Nessuna mano pescata.</span>';
     $('handDraw').disabled = state.handRest.length === 0;
   }
@@ -406,7 +439,7 @@
     }
     list.innerHTML = state.presets.map(function (p) {
       var v = L.validateDeck(p, state.byId, state.banMap);
-      return '<article class="preset"><h3>' + esc(p.name) + '</h3>' +
+      return '<article class="preset">' + presetCoverHtml(p) + '<h3>' + esc(p.name) + '</h3>' +
         '<p class="hint">Main ' + p.main.length + ' · Extra ' + p.extra.length + ' · Side ' + p.side.length +
         (v.legal ? ' · ✅ legale' : ' · ⚠️ ' + v.errors.length + ' problemi') + '</p>' +
         (p.source ? '<p class="hint">Fonte: ' + esc(p.source) + '</p>' : '') +
@@ -424,7 +457,7 @@
       var groups = L.grouped(ids, state.byId);
       return '<div class="zone"><h2>' + title + ' <span class="count">(' + ids.length + ')</span></h2><ul class="zone-list">' +
         (groups.map(function (g) {
-          return '<li><span class="copies">' + g.count + '×</span><span class="nm" data-open-card="' + g.id + '">' +
+          return '<li>' + thumbHtml(g.id) + '<span class="copies">' + g.count + '×</span><span class="nm" data-open-card="' + g.id + '">' +
             esc(g.card ? g.card.name : 'Carta ' + g.id) + '</span></li>';
         }).join('') || '<li class="empty">Vuoto</li>') + '</ul></div>';
     }
@@ -442,7 +475,7 @@
     return ['./', './index.html', './styles.css', './logic.js', './app.js',
       './manifest.webmanifest', './icon.svg', './images-1.js', './images-2.js', './images-3.js',
       './simulator/public/index.html', './simulator/public/app.js', './simulator/public/style.css',
-      './simulator/public/credits.html', './simulator/src/edison-engine.js', './simulator/src/bot.js',
+      './simulator/public/credits.html', './simulator/src/edison-engine.js', './simulator/src/bot.js', './simulator/src/chain-mode.js',
       './simulator/vendor/ocgcore-wasm/index.js', './simulator/vendor/ocgcore-wasm/chunk-6GYI7QPM.js',
       './simulator/vendor/ocgcore-wasm/chunk-L5TW24SS.js',
       './simulator/vendor/ocgcore-wasm/ocgcore.sync-QT457TNR.js',
@@ -578,7 +611,7 @@
     $('filters').addEventListener('submit', function (e) { e.preventDefault(); });
     $('fReset').addEventListener('click', function () {
       ['fQuery', 'fType', 'fAttribute', 'fRace', 'fLevel', 'fAtk', 'fDef', 'fBan'].forEach(function (id) { $(id).value = ''; });
-      $('fSort').value = 'name'; renderCatalog(true);
+      $('fSort').value = 'images'; renderCatalog(true);
     });
     $('catalogMore').addEventListener('click', function () {
       state.catalogShown += PAGE; renderCatalog(false);

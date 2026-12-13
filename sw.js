@@ -4,12 +4,12 @@
    quando c'è rete, ma l'app parte comunque offline.
    Bump CACHE_NAME a ogni release dell'app. */
 'use strict';
-var CACHE_NAME = 'edison-deck-v3';
+var CACHE_NAME = 'edison-deck-v4';
 var SHELL = [
   './', './index.html', './styles.css', './logic.js', './app.js',
   './manifest.webmanifest', './icon.svg', './images-1.js', './images-2.js', './images-3.js',
   './simulator/public/index.html', './simulator/public/app.js', './simulator/public/style.css', './simulator/public/credits.html',
-  './simulator/src/edison-engine.js', './simulator/src/bot.js',
+  './simulator/src/edison-engine.js', './simulator/src/bot.js', './simulator/src/chain-mode.js',
   './simulator/vendor/ocgcore-wasm/chunk-6GYI7QPM.js',
   './simulator/vendor/ocgcore-wasm/chunk-L5TW24SS.js',
   './simulator/vendor/ocgcore-wasm/index.js',

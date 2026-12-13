@@ -115,3 +115,15 @@ ul.tight{margin:.4rem 0;padding-left:1.2rem} ol.tight{padding-left:1.3rem}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(1rem + env(safe-area-inset-bottom));
   background:var(--surface2);color:var(--text);border:1px solid var(--accent);border-radius:12px;
   padding:.65rem 1rem;z-index:60;max-width:92vw;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+
+.zone-thumb{width:34px;height:50px;object-fit:cover;border-radius:4px;flex:0 0 auto;
+  box-shadow:0 2px 7px rgba(0,0,0,.5);cursor:pointer}
+.zone-thumb-text{display:inline-flex;align-items:center;justify-content:center;
+  background:linear-gradient(160deg,var(--surface2),#12162a);border:1px solid var(--line);
+  color:var(--muted);font-weight:800;font-size:.75rem}
+.preset-cover{display:flex;justify-content:center;margin:-.2rem 0 .7rem;padding-top:.2rem}
+.preset-cover img{width:64px;aspect-ratio:59/86;object-fit:cover;border-radius:6px;
+  margin:0 -13px;transform:rotate(calc((var(--i) - 2) * 5deg));
+  box-shadow:0 8px 20px rgba(0,0,0,.55)}
+.hand .hand-card{display:inline-flex;flex-direction:column;gap:.35rem;align-items:center;width:104px;text-align:center}
+.hand .hand-card img{width:100%;aspect-ratio:59/86;object-fit:cover;border-radius:7px}

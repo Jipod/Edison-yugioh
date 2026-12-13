@@ -168,33 +168,28 @@
     <div id="presetDetail"></div>
   </section>
 
-  <!-- ============ SIMULATORE (placeholder) ============ -->
+  <!-- ============ SIMULATORE ============ -->
   <section id="tab-simulatore" class="tab-panel" hidden>
     <article class="panel sim-placeholder">
       <h2>Simulatore Edison offline</h2>
-      <p><strong>Prototipo motore attivo (Fase 1).</strong>
-        Duello di prova offline con il vero core EDOPro in WebAssembly
-        (<code>ocgcore-wasm</code> build sync, niente JSPI richiesto):
-        Blackwing vs Machina Gadget, regole Edison, bot euristico rudimentale
-        o hotseat. UI testuale minima: serve a verificare motore/offline su iPad,
-        non è ancora il simulatore completo con tutti i preset.</p>
-      <p><a class="btn" href="./simulator/public/index.html">Apri il duello di prova</a></p>
+      <p><strong>Simulatore completo (Fase 2).</strong>
+        Campo da duello a schermata unica con immagini, trascinamento dalla mano,
+        menu contestuali, animazioni e bot: vero core EDOPro in WebAssembly
+        (regole Edison 2010, ignition priority), tutti i 18 preset giocabili
+        e i tuoi mazzi salvati, partita singola o match Bo3 con sideboard.
+        Totalmente offline dopo la preparazione.</p>
+      <p><a class="btn" href="./simulator/public/index.html">Apri il simulatore</a></p>
       <div class="sim-slots">
         <div class="sim-slot"><h3>Il tuo mazzo</h3><p id="simMyDeck" class="muted">—</p></div>
-        <div class="sim-slot"><h3>Mazzo del bot</h3><p id="simBotDeck" class="muted">—</p></div>
-        <div class="sim-slot"><h3>Motore</h3><p id="simEngine" class="muted">core EDOPro WASM (prototipo)</p></div>
+        <div class="sim-slot"><h3>Mazzo del bot</h3><p id="simBotDeck" class="muted">18 preset Edison</p></div>
+        <div class="sim-slot"><h3>Motore</h3><p id="simEngine" class="muted">core EDOPro WASM (offline)</p></div>
       </div>
-      <h3>Verifica compatibilità di questo dispositivo</h3>
-      <p class="hint">La build sync del motore richiede solo WebAssembly (JSPI non necessario).
-        Questo controllo verifica <em>questo</em> browser.</p>
-      <button id="simCheck" class="btn">Controlla WebAssembly</button>
-      <div id="simCheckOut" class="odds" aria-live="polite"></div>
-      <h3>Regole che il simulatore dovrà applicare</h3>
+      <h3>Regole applicate</h3>
       <ul class="tight">
         <li>Master Rule 1 (2008), ignition priority TCG</li>
         <li>Il primo giocatore pesca nella Draw Phase del primo turno (mano 5 → 6)</li>
-        <li>Banlist marzo 2010, pool Edison</li>
-        <li>Bot JavaScript per i preset (WindBot non gira nel browser)</li>
+        <li>Banlist marzo 2010, pool Edison completo</li>
+        <li>Bot JavaScript euristico per i preset (non competitivo)</li>
       </ul>
     </article>
   </section>

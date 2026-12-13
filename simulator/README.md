@@ -1,4 +1,4 @@
-# Edison — prototipo motore EDOPro offline (Fase 1)
+# Edison — simulatore EDOPro offline (Fase 2)
 
 Duello Edison completo nel browser, **offline**, con il vero motore
 Project Ignis/EDOPro compilato in WebAssembly (`ocgcore-wasm` 0.1.7,
@@ -11,12 +11,14 @@ Field Spell scoperta, trigger/negazioni d'epoca) + `TCG_SEGOC_NONPUBLIC`
 + `TCG_SEGOC_FIRSTTRIGGER`, 8000 LP, mano iniziale 5, Extra solo
 Fusion/Synchro, banlist marzo 2010 (43/70/19) validata a livello deck.
 
-Preset di prova (legali Edison, verificati da `tools/build-data.py` e
-`validateDeck`): **Blackwing** vs **Machina Gadget**, 40+15 ciascuno.
-Modalità UI: tu vs bot (entrambi i mazzi), hotseat entrambi i lati,
-bot vs bot. Il bot è un'euristica rudimentale (`src/bot.js`): evoca,
-attiva, posiziona, attacca solo se vantaggioso, risponde con trappole
-difensive nel turno avversario. Non è un AI competitiva.
+Fase 2: UI campo da duello a schermata unica (immagini preset incorporate,
+mano a ventaglio, drag & drop, menu contestuali, animazioni, registro in
+drawer), scelta mazzo proprio salvato o preset, bot da uno dei 18 preset,
+chi inizia casuale/manuale, partita singola o match Bo3 con sideboard.
+Dati/script motore per l'intero pool Edison (3.750 carte incl. token;
+`data/scripts-1/2/3.json`, rigenerabili con `tools/build-data.py` da
+BabelCDB + CardScripts). Bot euristico (`src/bot.js`) con euristiche per
+archetype principali: non è un AI competitiva.
 
 ## Prova rapida
 

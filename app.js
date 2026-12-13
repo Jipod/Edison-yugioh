@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var L = window.EdisonLogic;
-  var CACHE_NAME = 'edison-deck-v1';
+  var CACHE_NAME = 'edison-deck-v3';
   var LS_DECKS = 'edison-decks-v1';
   var LS_ACTIVE = 'edison-active-deck-v1';
   var PAGE = 60;
@@ -434,13 +434,23 @@
       (v.legal ? '<p class="hint">✅ Legale Edison.</p>'
                : '<div class="legality bad">⚠️<ul>' + v.errors.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul></div>') +
       '<div class="zones">' + readOnlyZone('Main', open.main) + readOnlyZone('Extra', open.extra) + readOnlyZone('Side', open.side) + '</div>';
-    $('simBotDeck').textContent = state.presets[0].name + ' (primo preset — selezione bot da definire col motore)';
+    $('simBotDeck').textContent = state.presets.length + ' preset Edison giocabili';
   }
 
   /* ---------- offline / PWA ---------- */
   function shellUrls() {
     return ['./', './index.html', './styles.css', './logic.js', './app.js',
-      './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png'];
+      './manifest.webmanifest', './icon.svg', './images-1.js', './images-2.js', './images-3.js',
+      './simulator/public/index.html', './simulator/public/app.js', './simulator/public/style.css',
+      './simulator/public/credits.html', './simulator/src/edison-engine.js', './simulator/src/bot.js',
+      './simulator/vendor/ocgcore-wasm/index.js', './simulator/vendor/ocgcore-wasm/chunk-6GYI7QPM.js',
+      './simulator/vendor/ocgcore-wasm/chunk-L5TW24SS.js',
+      './simulator/vendor/ocgcore-wasm/ocgcore.sync-QT457TNR.js',
+      './simulator/vendor/ocgcore-wasm/ocgcore.sync-VACWSK37.js',
+      './simulator/data/cards.json', './simulator/data/scripts-1.json',
+      './simulator/data/scripts-2.json', './simulator/data/scripts-3.json',
+      './simulator/data/decks.json', './simulator/data/banlist-2010-03.json',
+      './simulator/data/manifest.json'];
   }
   function dataUrls() {
     var base = state.dataBase || './sample/';
@@ -541,7 +551,7 @@
       'JSPI: ' + (hasJspi ? '✅ presente (non richiesto dalla build sync)' : 'non rilevato — ok, la build sync non lo richiede') + '\n' +
       'User agent: ' + navigator.userAgent;
     $('simEngine').textContent = hasWasm
-      ? 'core EDOPro WASM pronto — apri il duello di prova'
+      ? 'core EDOPro WASM pronto — apri il simulatore'
       : 'WebAssembly assente — motore non avviabile su questo browser';
   }
 
@@ -671,7 +681,7 @@
 
     $('offlinePrepare').addEventListener('click', prepareOffline);
     $('offlineVerify').addEventListener('click', verifyOffline);
-    $('simCheck').addEventListener('click', checkDevice);
+    var _sc=$('simCheck'); if(_sc) _sc.addEventListener('click', checkDevice);
   }
 
   /* ---------- avvio ---------- */

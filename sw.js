@@ -4,18 +4,18 @@
    quando c'è rete, ma l'app parte comunque offline.
    Bump CACHE_NAME a ogni release dell'app. */
 'use strict';
-var CACHE_NAME = 'edison-deck-v2';
+var CACHE_NAME = 'edison-deck-v3';
 var SHELL = [
   './', './index.html', './styles.css', './logic.js', './app.js',
   './manifest.webmanifest', './icon.svg', './images-1.js', './images-2.js', './images-3.js',
-  './simulator/public/index.html', './simulator/public/app.js', './simulator/public/credits.html',
+  './simulator/public/index.html', './simulator/public/app.js', './simulator/public/style.css', './simulator/public/credits.html',
   './simulator/src/edison-engine.js', './simulator/src/bot.js',
   './simulator/vendor/ocgcore-wasm/chunk-6GYI7QPM.js',
   './simulator/vendor/ocgcore-wasm/chunk-L5TW24SS.js',
   './simulator/vendor/ocgcore-wasm/index.js',
   './simulator/vendor/ocgcore-wasm/ocgcore.sync-QT457TNR.js',
   './simulator/vendor/ocgcore-wasm/ocgcore.sync-VACWSK37.js',
-  './simulator/data/cards.json', './simulator/data/scripts.json',
+  './simulator/data/cards.json', './simulator/data/scripts-1.json', './simulator/data/scripts-2.json', './simulator/data/scripts-3.json', './simulator/data/manifest.json',
   './simulator/data/decks.json', './simulator/data/banlist-2010-03.json'
 ];
 /* Dati: prova entrambi i layout (../data fratello, ./data piatto) + campione dev.

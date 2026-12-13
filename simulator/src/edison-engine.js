@@ -50,6 +50,7 @@ export async function createEdisonDuel({ ocg, cards, scripts, deckA, deckB, seed
   const requestedScripts = new Set();
   const missingCards = new Set();
   const pushLog = (line) => { log.push(line); onLog?.(line); };
+  const pushEvent = (ev) => { duel.events.push(ev); };
   const name = (code) => cards[code]?.name ?? `#${code}`;
 
   const flags = OcgDuelMode.MODE_MR1 |
@@ -108,7 +109,7 @@ export async function createEdisonDuel({ ocg, cards, scripts, deckA, deckB, seed
   const duel = {
     log, missingScripts, missingCards, requestedScripts,
     lp: [8000, 8000], turn: 0, turnPlayer: 0, phase: 0,
-    winner: null, winReason: null, pending: null, ended: false,
+    winner: null, winReason: null, pending: null, ended: false, events: [],
     coreVersion: lib.getVersion(), flags,
     _hint: null, _actionSeq: 0,
   };
@@ -126,28 +127,33 @@ export async function createEdisonDuel({ ocg, cards, scripts, deckA, deckB, seed
   function handleMessage(m) {
     const T = OcgMessageType;
     switch (m.type) {
-      case T.NEW_TURN: duel.turn++; duel.turnPlayer = m.player; pushLog(`— Turno ${duel.turn}: giocatore ${m.player + 1} —`); break;
-      case T.NEW_PHASE: duel.phase = m.phase; pushLog(`[${PHASE_IT[m.phase] ?? m.phase}]`); break;
-      case T.DRAW: pushLog(`G${m.player + 1} pesca ${m.drawn.length} carta/e`); break;
-      case T.LPUPDATE: duel.lp[m.player] = m.lp; pushLog(`LP G${m.player + 1}: ${m.lp}`); break;
-      case T.DAMAGE: duel.lp[m.player] -= m.amount; pushLog(`G${m.player + 1} subisce ${m.amount} danni (LP ${duel.lp[m.player]})`); break;
-      case T.RECOVER: duel.lp[m.player] += m.amount; pushLog(`G${m.player + 1} recupera ${m.amount} LP (LP ${duel.lp[m.player]})`); break;
-      case T.PAY_LPCOST: duel.lp[m.player] -= m.amount; pushLog(`G${m.player + 1} paga ${m.amount} LP (LP ${duel.lp[m.player]})`); break;
-      case T.SUMMONING: pushLog(`G${m.controller + 1} evoca normalmente ${name(m.code)}`); break;
-      case T.SPSUMMONING: pushLog(`G${m.controller + 1} evoca specialmente ${name(m.code)}`); break;
-      case T.FLIPSUMMONING: pushLog(`G${m.controller + 1} flip-evoca ${name(m.code)}`); break;
-      case T.SET: pushLog(`G${m.controller + 1} posiziona una carta (${LOC_IT[m.location] ?? m.location})`); break;
-      case T.CHAINING: pushLog(`Catena ${m.chain_size}: ${name(m.code)} (G${m.controller + 1})`); break;
-      case T.CHAIN_SOLVING: pushLog(`Risoluzione catena ${m.chain_size}`); break;
-      case T.CHAIN_NEGATED: pushLog(`Catena ${m.chain_size} negata`); break;
-      case T.ATTACK: pushLog(`G${m.card.controller + 1} dichiara un attacco${m.target ? '' : ' diretto'}`); break;
-      case T.BATTLE: pushLog(`Battaglia: ATK ${m.card.attack} vs ${m.target ? `ATK/DEF ${m.target.attack}/${m.target.defense}` : 'diretto'}`); break;
-      case T.MOVE: if (m.to.location === LOC.GRAVE && m.from.location !== LOC.GRAVE) pushLog(`${name(m.card)} va al cimitero`); break;
+      case T.NEW_TURN: duel.turn++; duel.turnPlayer = m.player; pushLog(`— Turno ${duel.turn}: giocatore ${m.player + 1} —`); pushEvent({kind:'new_turn',player:m.player,turn:duel.turn}); break;
+      case T.NEW_PHASE: duel.phase = m.phase; pushLog(`[${PHASE_IT[m.phase] ?? m.phase}]`); pushEvent({kind:'new_phase',phase:m.phase,phaseName:PHASE_IT[m.phase]??''}); break;
+      case T.DRAW: pushLog(`G${m.player + 1} pesca ${m.drawn.length} carta/e`); pushEvent({kind:'draw',player:m.player,codes:m.drawn.map(d=>d.code)}); break;
+      case T.LPUPDATE: { const from=duel.lp[m.player]; duel.lp[m.player] = m.lp; pushLog(`LP G${m.player + 1}: ${m.lp}`); pushEvent({kind:'lp',player:m.player,from,to:m.lp}); } break;
+      case T.DAMAGE: { const from=duel.lp[m.player]; duel.lp[m.player] -= m.amount; pushLog(`G${m.player + 1} subisce ${m.amount} danni (LP ${duel.lp[m.player]})`); pushEvent({kind:'damage',player:m.player,amount:m.amount,from,to:duel.lp[m.player]}); } break;
+      case T.RECOVER: { const from=duel.lp[m.player]; duel.lp[m.player] += m.amount; pushLog(`G${m.player + 1} recupera ${m.amount} LP (LP ${duel.lp[m.player]})`); pushEvent({kind:'recover',player:m.player,amount:m.amount,from,to:duel.lp[m.player]}); } break;
+      case T.PAY_LPCOST: { const from=duel.lp[m.player]; duel.lp[m.player] -= m.amount; pushLog(`G${m.player + 1} paga ${m.amount} LP (LP ${duel.lp[m.player]})`); pushEvent({kind:'pay_lp',player:m.player,amount:m.amount,from,to:duel.lp[m.player]}); } break;
+      case T.SUMMONING: pushLog(`G${m.controller + 1} evoca normalmente ${name(m.code)}`); pushEvent({kind:'summon',code:m.code,controller:m.controller,location:m.location,sequence:m.sequence,position:m.position}); break;
+      case T.SPSUMMONING: pushLog(`G${m.controller + 1} evoca specialmente ${name(m.code)}`); pushEvent({kind:'spsummon',code:m.code,controller:m.controller,location:m.location,sequence:m.sequence,position:m.position}); break;
+      case T.FLIPSUMMONING: pushLog(`G${m.controller + 1} flip-evoca ${name(m.code)}`); pushEvent({kind:'flipsummon',code:m.code,controller:m.controller,location:m.location,sequence:m.sequence,position:m.position}); break;
+      case T.SET: pushLog(`G${m.controller + 1} posiziona una carta (${LOC_IT[m.location] ?? m.location})`); pushEvent({kind:'set',code:m.code,controller:m.controller,location:m.location,sequence:m.sequence,position:m.position}); break;
+      case T.CHAINING: pushLog(`Catena ${m.chain_size}: ${name(m.code)} (G${m.controller + 1})`); pushEvent({kind:'chaining',code:m.code,controller:m.controller,location:m.location,sequence:m.sequence,chainSize:m.chain_size}); break;
+      case T.CHAIN_SOLVING: pushLog(`Risoluzione catena ${m.chain_size}`); pushEvent({kind:'chain_solving',chainSize:m.chain_size}); break;
+      case T.CHAIN_NEGATED: pushLog(`Catena ${m.chain_size} negata`); pushEvent({kind:'chain_negated',chainSize:m.chain_size}); break;
+      case T.ATTACK: pushLog(`G${m.card.controller + 1} dichiara un attacco${m.target ? '' : ' diretto'}`); pushEvent({kind:'attack',card:m.card,target:m.target}); break;
+      case T.BATTLE: pushLog(`Battaglia: ATK ${m.card.attack} vs ${m.target ? `ATK/DEF ${m.target.attack}/${m.target.defense}` : 'diretto'}`); pushEvent({kind:'battle',card:m.card,target:m.target}); break;
+      case T.MOVE: if (m.to.location === LOC.GRAVE && m.from.location !== LOC.GRAVE) pushLog(`${name(m.card)} va al cimitero`); pushEvent({kind:'move',code:m.card,from:m.from,to:m.to,reason:m.reason}); break;
+      case T.POS_CHANGE: pushEvent({kind:'pos_change',code:m.code,controller:m.controller,location:m.location,sequence:m.sequence,prev:m.prev_position,position:m.position}); break;
+      case T.CONFIRM_CARDS: pushEvent({kind:'confirm',player:m.player,cards:m.cards}); break;
+      case T.CONFIRM_DECKTOP: pushEvent({kind:'confirm',player:m.player,cards:m.cards}); break;
+      case T.TOSS_COIN: pushEvent({kind:'coin',player:m.player,results:m.results}); break;
+      case T.TOSS_DICE: pushEvent({kind:'dice',player:m.player,results:m.results}); break;
       case T.HINT: duel._hint = m; break;
       case T.WIN:
         // Fine duello: il core continua a generare finestre se il client
         // continua a rispondere, quindi ci fermiamo noi al primo WIN.
-        if (!duel.ended) { duel.winner = m.player; duel.winReason = m.reason; duel.ended = true; pushLog(`Fine duello: vince G${m.player + 1} (reason ${m.reason})`); }
+        if (!duel.ended) { duel.winner = m.player; duel.winReason = m.reason; duel.ended = true; pushLog(`Fine duello: vince G${m.player + 1} (reason ${m.reason})`); pushEvent({kind:'win',player:m.player,reason:m.reason}); }
         break;
       case T.RETRY: pushLog('[core] RETRY: risposta non valida, riprovare'); break;
       default: break;
@@ -164,27 +170,27 @@ export async function createEdisonDuel({ ocg, cards, scripts, deckA, deckB, seed
     switch (m.type) {
       case T.SELECT_IDLECMD: {
         p.kind = 'select_idlecmd';
-        m.summons.forEach((c, i) => p.actions.push(act('summon', `Evoca normalmente ${name(c.code)}`, { type: R.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_SUMMON, index: i }, { code: c.code, sequence: c.sequence })));
-        m.special_summons.forEach((c, i) => p.actions.push(act('special_summon', `Evoca specialmente ${name(c.code)}`, { type: R.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_SPECIAL_SUMMON, index: i }, { code: c.code, sequence: c.sequence })));
-        m.pos_changes.forEach((c, i) => p.actions.push(act('pos_change', `Cambia posizione: ${name(c.code)}`, { type: R.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_POS_CHANGE, index: i }, { code: c.code, sequence: c.sequence })));
-        m.monster_sets.forEach((c, i) => p.actions.push(act('monster_set', `Posiziona mostro ${name(c.code)}`, { type: R.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_MONSTER_SET, index: i }, { code: c.code, sequence: c.sequence })));
-        m.spell_sets.forEach((c, i) => p.actions.push(act('spell_set', `Posiziona ${name(c.code)}`, { type: R.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_SPELL_SET, index: i }, { code: c.code, sequence: c.sequence })));
-        m.activates.forEach((c, i) => p.actions.push(act('activate', `Attiva ${name(c.code)}: ${describeDescription(c.description)}`, { type: R.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_ACTIVATE, index: i }, { code: c.code, sequence: c.sequence })));
+        m.summons.forEach((c, i) => p.actions.push(act('summon', `Evoca normalmente ${name(c.code)}`, { type: R.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_SUMMON, index: i }, { code: c.code, sequence: c.sequence, controller: c.controller, location: c.location })));
+        m.special_summons.forEach((c, i) => p.actions.push(act('special_summon', `Evoca specialmente ${name(c.code)}`, { type: R.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_SPECIAL_SUMMON, index: i }, { code: c.code, sequence: c.sequence, controller: c.controller, location: c.location })));
+        m.pos_changes.forEach((c, i) => p.actions.push(act('pos_change', `Cambia posizione: ${name(c.code)}`, { type: R.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_POS_CHANGE, index: i }, { code: c.code, sequence: c.sequence, controller: c.controller, location: c.location })));
+        m.monster_sets.forEach((c, i) => p.actions.push(act('monster_set', `Posiziona mostro ${name(c.code)}`, { type: R.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_MONSTER_SET, index: i }, { code: c.code, sequence: c.sequence, controller: c.controller, location: c.location })));
+        m.spell_sets.forEach((c, i) => p.actions.push(act('spell_set', `Posiziona ${name(c.code)}`, { type: R.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_SPELL_SET, index: i }, { code: c.code, sequence: c.sequence, controller: c.controller, location: c.location })));
+        m.activates.forEach((c, i) => p.actions.push(act('activate', `Attiva ${name(c.code)}: ${describeDescription(c.description)}`, { type: R.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_ACTIVATE, index: i }, { code: c.code, sequence: c.sequence, controller: c.controller, location: c.location })));
         if (m.to_bp) p.actions.push(act('to_bp', 'Vai alla Battle Phase', { type: R.SELECT_IDLECMD, action: SelectIdleCMDAction.TO_BP, index: null }));
         if (m.to_ep) p.actions.push(act('to_ep', 'Vai alla End Phase', { type: R.SELECT_IDLECMD, action: SelectIdleCMDAction.TO_EP, index: null }));
         break;
       }
       case T.SELECT_BATTLECMD: {
         p.kind = 'select_battlecmd';
-        m.chains.forEach((c, i) => p.actions.push(act('chain', `Attiva ${name(c.code)}`, { type: R.SELECT_BATTLECMD, action: SelectBattleCMDAction.SELECT_CHAIN, index: i }, { code: c.code, sequence: c.sequence })));
-        m.attacks.forEach((c, i) => p.actions.push(act('attack', `Attacca con ${name(c.code)}${c.can_direct ? ' (diretto possibile)' : ''}`, { type: R.SELECT_BATTLECMD, action: SelectBattleCMDAction.SELECT_BATTLE, index: i }, { code: c.code, sequence: c.sequence })));
+        m.chains.forEach((c, i) => p.actions.push(act('chain', `Attiva ${name(c.code)}`, { type: R.SELECT_BATTLECMD, action: SelectBattleCMDAction.SELECT_CHAIN, index: i }, { code: c.code, sequence: c.sequence, controller: c.controller, location: c.location })));
+        m.attacks.forEach((c, i) => p.actions.push(act('attack', `Attacca con ${name(c.code)}${c.can_direct ? ' (diretto possibile)' : ''}`, { type: R.SELECT_BATTLECMD, action: SelectBattleCMDAction.SELECT_BATTLE, index: i }, { code: c.code, sequence: c.sequence, controller: c.controller, location: c.location })));
         if (m.to_m2) p.actions.push(act('to_m2', 'Vai alla Main Phase 2', { type: R.SELECT_BATTLECMD, action: SelectBattleCMDAction.TO_M2, index: null }));
         if (m.to_ep) p.actions.push(act('to_ep', 'Vai alla End Phase', { type: R.SELECT_BATTLECMD, action: SelectBattleCMDAction.TO_EP, index: null }));
         break;
       }
       case T.SELECT_CHAIN: {
         p.kind = 'select_chain';
-        m.selects.forEach((c, i) => p.actions.push(act('chain', `Incatena ${name(c.code)}: ${describeDescription(c.description)}`, { type: R.SELECT_CHAIN, index: i }, { code: c.code, sequence: c.sequence })));
+        m.selects.forEach((c, i) => p.actions.push(act('chain', `Incatena ${name(c.code)}: ${describeDescription(c.description)}`, { type: R.SELECT_CHAIN, index: i }, { code: c.code, sequence: c.sequence, controller: c.controller, location: c.location })));
         if (!m.forced) p.actions.push(act('pass', 'Non rispondere', { type: R.SELECT_CHAIN, index: null }));
         break;
       }
@@ -237,8 +243,8 @@ export async function createEdisonDuel({ ocg, cards, scripts, deckA, deckB, seed
       case T.SELECT_UNSELECT_CARD: {
         p.kind = 'select_unselect_card';
         p.selectedCount = m.unselect_cards.length;
-        m.select_cards.forEach((c, i) => p.actions.push(act('select', `Seleziona ${locLabel(c)}`, { type: R.SELECT_UNSELECT_CARD, index: i }, { code: c.code, sequence: c.sequence })));
-        m.unselect_cards.forEach((c, i) => p.actions.push(act('unselect', `Deseleziona ${locLabel(c)}`, { type: R.SELECT_UNSELECT_CARD, index: m.select_cards.length + i }, { code: c.code, sequence: c.sequence })));
+        m.select_cards.forEach((c, i) => p.actions.push(act('select', `Seleziona ${locLabel(c)}`, { type: R.SELECT_UNSELECT_CARD, index: i }, { code: c.code, sequence: c.sequence, controller: c.controller, location: c.location })));
+        m.unselect_cards.forEach((c, i) => p.actions.push(act('unselect', `Deseleziona ${locLabel(c)}`, { type: R.SELECT_UNSELECT_CARD, index: m.select_cards.length + i }, { code: c.code, sequence: c.sequence, controller: c.controller, location: c.location })));
         if (m.can_finish) p.actions.push(act('finish', 'Conferma selezione', { type: R.SELECT_UNSELECT_CARD, index: null }));
         else if (m.can_cancel) p.actions.push(act('cancel', 'Annulla', { type: R.SELECT_UNSELECT_CARD, index: null }));
         p.prompt = `Seleziona materiali/carte (${m.min}-${m.max})`;
@@ -392,7 +398,7 @@ export async function createEdisonDuel({ ocg, cards, scripts, deckA, deckB, seed
     const decorate = (q, controller, location, sequence) => {
       if (!q || !q.code) return null;
       const hidden = controller !== viewer &&
-        (location === LOC.HAND || (q.position & 10) !== 0 && (location === LOC.MZONE || location === LOC.SZONE));
+        (location === LOC.HAND || location === LOC.EXTRA || location === LOC.DECK || ((q.position & 10) !== 0 && (location === LOC.MZONE || location === LOC.SZONE)));
       return {
         code: hidden ? null : q.code,
         name: hidden ? 'Carta coperta' : name(q.code),
@@ -408,6 +414,7 @@ export async function createEdisonDuel({ ocg, cards, scripts, deckA, deckB, seed
       spells: queryLoc(controller, LOC.SZONE).slice(0, 6).map((q, i) => decorate(q, controller, LOC.SZONE, i)),
       grave: queryLoc(controller, LOC.GRAVE).map((q, i) => decorate(q, controller, LOC.GRAVE, i)).filter(Boolean),
       banished: queryLoc(controller, LOC.REMOVED).map((q, i) => decorate(q, controller, LOC.REMOVED, i)).filter(Boolean),
+      extra: queryLoc(controller, LOC.EXTRA).map((q, i) => decorate(q, controller, LOC.EXTRA, i)).filter(Boolean),
       deckCount: lib.duelQueryCount(handle, controller, LOC.DECK),
       extraCount: lib.duelQueryCount(handle, controller, LOC.EXTRA),
     }));
@@ -420,6 +427,8 @@ export async function createEdisonDuel({ ocg, cards, scripts, deckA, deckB, seed
       pending: duel.pending, cardInfo: cards,
     };
   };
+
+  duel.drainEvents = () => { const ev = duel.events; duel.events = []; return ev; };
 
   duel.botStep = () => {
     if (!duel.pending) return null;

@@ -81,6 +81,8 @@ const C = {
   STARDUST: 44508094, COLOSSAL: 23693634, THOUGHT_RULER: 70780151,
   GAIA_KNIGHT: 97204936, ANCIENT_FAIRY: 25862681, ARCANITE: 31924889,
   TEMPEST: 63101919, ANDROID: 43385557, CHIMERATECH: 79229522, RED_DRAGON: 70902743,
+  DD_CROW: 24508238, DUST: 60082869, LIGHT_MIRROR: 53341729, NOBLEMAN: 71044499,
+  PULLING_RUG: 34717238, SOUL_RELEASE: 5758500, TRAP_STUN: 59616123, ROAD_WARRIOR: 2322421,
 };
 const MONARCHS = new Set([C.CAIUS, C.RAIZA, C.MOBIUS, C.THESTALOS]);
 const BOSSES = new Set([C.JD, C.DAD, C.REDMD, C.FORTRESS, C.FAULTROLL, C.GYZARUS,
@@ -132,6 +134,8 @@ const KEEP = new Map([
   [C.RITE, 180], [C.GOTTOMS_CALL, 190], [C.BECKONING, 170], [C.BOOK_OF_LIFE, 190],
   [C.GEMINI_SPARK, 190], [C.HERO_BLAST, 170], [C.SABER_HOLE, 200], [C.SABER_SLASH, 180],
   [C.DELTA_CROW, 170], [C.PRISON, 190], [C.LIMITER, 180], [C.SHRINK, 140],
+  [C.DD_CROW, 190], [C.DUST, 160], [C.TRAP_STUN, 190], [C.PULLING_RUG, 170],
+  [C.LIGHT_MIRROR, 180], [C.NOBLEMAN, 150], [C.SOUL_RELEASE, 130],
 ]);
 
 // Memoria modulo: ultimo attacco/evocazione dichiarati dal bot (lo stato non
@@ -802,9 +806,51 @@ function chainScore(ctx, code) {
         C.JD, C.BLACK_ROSE, C.GYZARUS, C.CELESTIA, C.SABER_SLASH, C.ICARUS, C.DAD];
       return destruction.includes(last.code) && (ctx.myMon.length + ctx.myBack.length >= 1) ? 90 : -1;
     }
-    default:
-      // effetti mostro rapidi generici in catena avversaria: prudente
+    case C.DD_CROW: {
+      // bandisci la chiave nel cimitero avversario quando sta per usarla
+      if (oppChain && [C.MEZUKI, C.LUMINA, C.FAULTROLL, C.REDMD, C.BLIZZARD,
+          C.DARIUS, C.CALL, C.RITE, C.BOOK_OF_LIFE, C.VAYU, C.SUBSTITOAD].includes(last.code)) return 92;
+      if (!ctx.myTurn && ctx.endPhase && ctx.oppGrave.some((g) => (GRAVE_VALUE.get(g.code) || 0) >= 170)) return 78;
       return -1;
+    }
+    case C.DUST: {
+      if (oppChain && KEY_FACEUP.has(last.code)) return 86;
+      if (!ctx.myTurn && ctx.endPhase && ctx.oppBack.length) return 82; // end phase: colpisci una set
+      if (ctx.myTurn && ctx.mainPhase && ctx.oppBack.some((x) => KEY_FACEUP.has(x.code))) return 84;
+      return -1;
+    }
+    case C.TRAP_STUN: {
+      // spegne le trappole avversarie per il push letale / in risposta a una trappola chiave
+      if (oppChain && isTrap(ctx.state, last.code)) return 94;
+      if (ctx.myTurn && ctx.inBattle && ctx.myAtkTotal >= ctx.oppLp && ctx.oppBack.length) return 92;
+      if (!ctx.myTurn && ctx.inBattle && lethalIncoming) return 80;
+      return -1;
+    }
+    case C.PULLING_RUG: {
+      if (ctx.chain.length || ctx.myTurn) return -1;
+      return ctx.oppMon.some((m) => MONARCHS.has(m.code) || BOSSES.has(m.code) ||
+        (m.attack ?? atkOf(ctx.state, m.code) ?? 0) >= 2100) ? 90 : -1;
+    }
+    case C.LIGHT_MIRROR: {
+      // continua anti-LIGHT: girala presto se l'avversario gioca LIGHT
+      const oppLight = ctx.oppMon.some((m) => attrOf(ctx.state, m.code) === 16) ||
+        ctx.oppGrave.some((g) => attrOf(ctx.state, g.code) === 16);
+      return oppLight && ctx.phase <= 4 ? 84 : -1;
+    }
+    default: {
+      // Generico basato su tipo/testo: mai più "carta morta" per carte fuori
+      // dalle liste. Contro-trap vs catena avversaria, trappola di rimozione
+      // vs boss, quick-play di rimozione in battle/end phase.
+      const d = (info(ctx.state, code).desc || '').toLowerCase();
+      const t = typeBits(ctx.state, code);
+      if (oppChain && (t & 1048576) && /negate/.test(d)) return 90; // counter trap
+      if (oppChain && /negate the activation/.test(d)) return 88;
+      if (!ctx.myTurn && ctx.inBattle && isTrap(ctx.state, code) &&
+          /destroy|banish|return/.test(d) && (oppBestAtk >= 1900 || lethalIncoming)) return 84;
+      if (!ctx.myTurn && ctx.endPhase && /destroy/.test(d) && ctx.oppBack.length) return 72;
+      if (oppChain && /destroy/.test(d) && oppBest >= 2400) return 80;
+      return -1;
+    }
   }
 }
 function chooseChain(ctx) {
@@ -813,7 +859,7 @@ function chooseChain(ctx) {
   let best = null;
   for (const a of options) {
     const s = chainScore(ctx, a.code);
-    if (s > 0 && (!best || s > best.s)) best = { a, s };
+    if (s > 0 && (!best || s > best.s || (s === best.s && keepValue(ctx, a.code) < keepValue(ctx, best.a.code)))) best = { a, s };
   }
   if (best) return { actionId: best.a.id };
   const pass = acts.find((a) => a.kind === 'pass');
@@ -928,6 +974,14 @@ function activateScore(ctx, code) {
       return ctx.graveCodes.filter((c) => raceOf(ctx.state, c) === 8192).length >= 5 ? 108 : -1;
     case C.MARK_ROSE: return oppBest >= 2000 ? 100 : -1;
     case C.STAMPING: return ctx.oppBack.length >= 1 ? 96 : -1;
+    case C.NOBLEMAN:
+      return ctx.oppMon.some((m) => m.position & 8) ? 98 : -1;
+    case C.SOUL_RELEASE:
+      return ctx.oppGrave.filter((g) => (GRAVE_VALUE.get(g.code) || 0) >= 130).length >= 2 ? 92 : -1;
+    case C.DUST:
+      return ctx.oppBack.some((x) => KEY_FACEUP.has(x.code)) ? 96 : -1;
+    case C.TRAP_STUN: return -1; // si tiene set per battle/push
+    case C.LIGHT_MIRROR: return -1;
     case C.GEMINI_SPARK: return oppBest >= 2100 || ctx.oppBack.some((s) => KEY_FACEUP.has(s.code)) ? 98 : -1;
     case C.HERO_BLAST:
       return ctx.inGrave(C.ALIUS) && ctx.oppMon.some((m) => (m.attack ?? atkOf(ctx.state, m.code) ?? 0) <= 1900) ? 94 : -1;
@@ -1105,6 +1159,19 @@ function chooseIdle(ctx) {
   const candidates = [];
   const treebornPlan = ctx.inGrave(C.TREEBORN) &&
     ctx.handCodes.some((c) => MONARCHS.has(c) || c === C.LADD);
+  // Valutazione campo / letale / rischio overextension.
+  const oppSetBack = ctx.oppBack.filter((x) => x.position & 8).length;
+  const myAttackers = ctx.myMon.filter((m) => m.position & 1);
+  const directLethal = !ctx.oppMon.length && ctx.myAtkTotal >= ctx.oppLp && ctx.myAtkTotal > 0;
+  const weakestOpp = ctx.oppMon.length ? Math.min(...ctx.oppMon.map((m) => battleStat(ctx, m))) : 0;
+  const throughLethal = ctx.oppMon.length === 1 && myAttackers.length >= 2 &&
+    myAttackers.some((m) => (m.attack ?? atkOf(ctx.state, m.code)) > weakestOpp) &&
+    (ctx.myAtkTotal - Math.min(...myAttackers.map((m) => m.attack ?? atkOf(ctx.state, m.code)))) >= ctx.oppLp;
+  const lethalNow = directLethal || throughLethal;
+  const boardAhead = ctx.myMon.length >= 2 && ctx.myAtkTotal > ctx.oppAtkTotal + 600;
+  const hasBackrowAnswer = ctx.handCodes.some((c) => [C.HEAVY, C.MST, C.DUST, C.TRAP_STUN, C.COLD_WAVE].includes(c)) ||
+    ctx.myBack.some((x) => [C.TRAP_STUN, C.DUST].includes(x.code));
+  const summonOptions = acts.filter((a) => a.kind === 'summon');
   for (const a of acts) {
     let s = -1;
     if (a.kind === 'activate') s = activateScore(ctx, a.code);
@@ -1156,6 +1223,39 @@ function chooseIdle(ctx) {
         s = canWin || battleEffect ? 64 : 18;
       }
     } else if (a.kind === 'to_ep') s = 10;
+    // --- aggiustamenti strategici ---
+    if (s > 0 && lethalNow && !ctx.mp2) {
+      // Letale sul campo: vai in battle, non sprecare risorse/pescate/set.
+      if (a.kind === 'to_bp') s = 140;
+      else if (a.kind === 'spell_set' || a.kind === 'monster_set') s = -1;
+      else if (a.kind === 'activate' && [C.ALLURE, C.DESTINY_DRAW, C.SOLAR, C.CHARGE,
+          C.ECALL, C.ROTA, C.FOOLISH, C.AVARICE].includes(a.code)) s = Math.min(s, 40);
+      else if (a.kind === 'activate' && [C.HEAVY, C.MST, C.DUST, C.BOOK, C.ECON,
+          C.SMASHING, C.FISSURE, C.TRAP_STUN].includes(a.code)) s += 24; // libera la strada
+      else if ((a.kind === 'summon' || a.kind === 'special_summon') && !directLethal) s -= 18;
+    }
+    if (s > 0 && boardAhead && oppSetBack >= 2 && !hasBackrowAnswer) {
+      // Già avanti con 2+ set avversarie: non overextendere altri boss.
+      if (a.kind === 'special_summon' && (BOSSES.has(a.code) || isSynchro(ctx.state, a.code) || isFusion(ctx.state, a.code))) s -= 34;
+      if (a.kind === 'summon' && BOSSES.has(a.code)) s -= 26;
+    }
+    if (s > 0 && a.kind === 'spell_set') {
+      // Disciplina backrow: max ~3 set, la terza solo se è una risposta chiave.
+      if (ctx.myBack.length >= 3) s = -1;
+      else if (ctx.myBack.length >= 2 && ![C.SOLEMN, C.MIRROR, C.TORRENTIAL, C.STARLIGHT].includes(a.code)) s -= 30;
+      if (ctx.oppHandCount >= 5 && ctx.myBack.length >= 2) s -= 18; // rischio Heavy Storm
+    }
+    if (s > 0 && a.kind === 'summon' && oppSetBack >= 1 && !hasBackrowAnswer && summonOptions.length > 1) {
+      // Bait: con set avversarie, evoca prima il mostro sacrificabile
+      // (1500-1900) e tieni il pezzo chiave per dopo la risposta.
+      const atk = atkOf(ctx.state, a.code);
+      if (BOSSES.has(a.code) || keepValue(ctx, a.code) >= 205) s -= 16;
+      else if (atk >= 1500 && atk <= 1950) s += 10;
+    }
+    if (s > 0 && a.kind === 'activate' && ctx.mp2 &&
+        [C.ALLURE, C.DESTINY_DRAW, C.SOLAR, C.CHARGE, C.ECALL, C.ROTA].includes(a.code)) {
+      s += 6; // in MP2 le pescate/cerche non espongono a risposte in battle
+    }
     if (s > 0) candidates.push({ a, s });
   }
   candidates.sort((x, y) => y.s - x.s);
@@ -1430,4 +1530,40 @@ export function botChoose(pending, state) {
       // announce_race/attrib, sort_card, rps: unica azione offerta dal wrapper
       return { actionId: acts[0]?.id };
   }
+}
+
+
+// Sideboard bot sensata: porta dentro le risposte giuste per l'archetipo
+// avversario e toglie le carte main meno utili (mai i pezzi core).
+export function botSideboard(deck, oppName = '', cardInfo = {}) {
+  if (!deck?.side?.length) return deck;
+  const opp = String(oppName).toLowerCase();
+  const want = [];
+  const add = (codes, n = 3) => codes.forEach((c) => want.push(c));
+  if (/lightsworn|twilight|hero/.test(opp)) add([C.LIGHT_MIRROR, C.DD_CROW, C.SOUL_RELEASE]);
+  if (/vayu|blackwing|quickdraw|zombie|tele|dad|frog|monarch/.test(opp)) add([C.DD_CROW, C.SOUL_RELEASE]);
+  if (/gladiator|gravekeeper|macro|hero|blackwing/.test(opp)) add([C.DUST, C.TRAP_STUN, C.NOBLEMAN]);
+  if (/monarch/.test(opp)) add([C.PULLING_RUG, C.NOBLEMAN]);
+  if (/frog|gladiator|gravekeeper/.test(opp)) add([C.NOBLEMAN]);
+  add([C.DUST, C.TRAP_STUN, C.DD_CROW]); // generiche sempre sensate
+  const main = [...deck.main], side = [...deck.side];
+  const ctxLike = { state: { cardInfo }, handCodes: main, fieldCodes: [], graveCodes: [],
+    darkGrave: 0, lightswornNames: 0, myMon: [], inHand: () => false, onField: () => false, inGrave: () => false };
+  let swaps = 0;
+  for (const code of want) {
+    if (swaps >= 5) break;
+    const si = side.indexOf(code);
+    if (si < 0) continue;
+    // carta main da togliere: valore di tenuta minore, non boss/core, non già in side in 3x
+    let outIdx = -1, outVal = Infinity;
+    main.forEach((c, i) => {
+      if (BOSSES.has(c) || c === code) return;
+      const v = keepValue(ctxLike, c);
+      if (v < outVal) { outVal = v; outIdx = i; }
+    });
+    if (outIdx < 0) break;
+    [main[outIdx], side[si]] = [side[si], main[outIdx]];
+    swaps++;
+  }
+  return { ...deck, main, side };
 }

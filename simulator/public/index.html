@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Edison — prototipo motore EDOPro offline</title>
+<style>
+  :root { color-scheme: dark; --bg:#14161c; --panel:#1e222c; --line:#333a4a; --txt:#e8eaf0; --mut:#9aa3b5; --acc:#e8b33d; --good:#4caf7d; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--txt); }
+  header { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; padding:.6rem .8rem; background:var(--panel); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
+  header b { color:var(--acc); }
+  select, button { font:inherit; background:#262c3a; color:var(--txt); border:1px solid var(--line); border-radius:.5rem; padding:.55rem .8rem; min-height:44px; }
+  button:active { background:#323a4e; }
+  button.primary { background:var(--acc); color:#14161c; font-weight:700; border-color:var(--acc); }
+  button:disabled { opacity:.4; }
+  main { display:grid; grid-template-columns:1fr; gap:.6rem; padding:.6rem; max-width:1100px; margin:0 auto; }
+  @media (min-width:900px){ main{ grid-template-columns: 1.6fr 1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:.7rem; padding:.6rem; }
+  .lp { display:flex; justify-content:space-between; font-size:1.05rem; padding:.2rem .2rem .5rem; }
+  .lp .turn { color:var(--acc); font-weight:700; }
+  .rowlabel { color:var(--mut); font-size:.78rem; margin:.45rem 0 .25rem; text-transform:uppercase; letter-spacing:.04em; }
+  .zones { display:grid; grid-template-columns:repeat(5,1fr); gap:.4rem; }
+  .zones.six { grid-template-columns:repeat(6,1fr); }
+  .card { min-height:74px; border:1px solid var(--line); border-radius:.5rem; padding:.35rem; font-size:.72rem; line-height:1.25; background:#232936; overflow:hidden; cursor:pointer; }
+  .card.empty { background:transparent; border-style:dashed; cursor:default; }
+  .card.facedown { background:repeating-linear-gradient(45deg,#3a2c4a,#3a2c4a 8px,#2e2340 8px,#2e2340 16px); }
+  .card.defense { transform:rotate(-4deg); }
+  .card .nm { font-weight:700; font-size:.74rem; }
+  .card .st { color:var(--acc); font-weight:700; }
+  .hand { display:flex; gap:.4rem; overflow-x:auto; padding-bottom:.3rem; }
+  .hand .card { min-width:104px; max-width:104px; min-height:96px; }
+  #actions { display:flex; flex-direction:column; gap:.45rem; }
+  #actions button { text-align:left; }
+  #actions button.sel { outline:2px solid var(--good); }
+  #prompt { font-weight:700; margin-bottom:.2rem; }
+  #desc { white-space:pre-wrap; font-size:.85rem; color:var(--txt); max-height:180px; overflow:auto; }
+  #log { font-size:.8rem; color:var(--mut); height:260px; overflow:auto; white-space:pre-wrap; }
+  .mut { color:var(--mut); font-size:.82rem; }
+  a { color:var(--acc); }
+</style>
+</head>
+<body>
+<header>
+  <b>Edison</b><span class="mut">prototipo motore EDOPro offline (MR1)</span>
+  <select id="mode">
+    <option value="bot">Tu (Blackwing) vs Bot (Machina)</option>
+    <option value="bot2">Tu (Machina) vs Bot (Blackwing)</option>
+    <option value="hotseat">Entrambi i lati (hotseat)</option>
+    <option value="auto">Bot vs Bot (demo)</option>
+  </select>
+  <button id="new" class="primary">Nuovo duello</button>
+  <a href="credits.html">Crediti/licenze</a>
+</header>
+<main>
+  <section class="panel">
+    <div class="lp"><span id="lp1"></span><span class="turn" id="turninfo"></span><span id="lp0"></span></div>
+    <div class="rowlabel" id="oppLabel">Avversario — mostri</div>
+    <div class="zones" id="oppMonsters"></div>
+    <div class="rowlabel">Avversario — magie/trappole</div>
+    <div class="zones six" id="oppSpells"></div>
+    <div class="rowlabel" id="myLabel">Tu — magie/trappole</div>
+    <div class="zones six" id="mySpells"></div>
+    <div class="rowlabel">Tu — mostri</div>
+    <div class="zones" id="myMonsters"></div>
+    <div class="rowlabel" id="handLabel">Mano</div>
+    <div class="hand" id="hand"></div>
+    <div class="mut" id="counts"></div>
+  </section>
+  <section>
+    <div class="panel">
+      <div id="prompt">Caricamento motore…</div>
+      <div id="actions"></div>
+    </div>
+    <div class="panel" style="margin-top:.6rem">
+      <div class="rowlabel">Carta selezionata</div>
+      <div id="desc" class="mut">Tocca una carta per leggere il testo (testo attuale CDB, non pre-errata).</div>
+    </div>
+    <div class="panel" style="margin-top:.6rem">
+      <div class="rowlabel">Log duello</div>
+      <div id="log"></div>
+    </div>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
